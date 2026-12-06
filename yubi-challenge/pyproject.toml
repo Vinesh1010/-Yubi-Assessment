@@ -1,0 +1,13 @@
+[project]
+name = "yubi-bond-engine"
+version = "1.0.0"
+description = "High-precision, deterministic bond pricing engine (Yubi campus challenge, Problem 1)"
+requires-python = ">=3.11,<3.14"
+dependencies = []                       # runtime is 100% standard library
+
+[project.optional-dependencies]
+test = ["pytest==8.3.4"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

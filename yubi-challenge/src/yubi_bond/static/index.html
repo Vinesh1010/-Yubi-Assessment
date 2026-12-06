@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Bond Pricing Engine</title>
+<style>
+:root{
+  --bg:#F4F5F7; --surface:#FFFFFF; --surface2:#F8F9FB; --border:#E3E6EC; --border-strong:#CBD0DA;
+  --text:#0F1729; --muted:#4B566B; --grid:#E9ECF2;
+  --accent:#1D4ED8; --accent-ink:#FFFFFF; --accent-soft:#EAF0FF;
+  --amber:#B54708; --pos:#067647; --pos-soft:#E7F6EE; --neg:#B42318; --neg-soft:#FDECEA;
+  --nav:#0F1729; --nav-text:#E6EAF2; --nav-muted:#A9B3C7;
+  --shadow:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.04);
+  --r:10px; --focus:#1D4ED8;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font-size:14px;line-height:1.45;-webkit-font-smoothing:antialiased;padding-bottom:40px}
+.num,.mono{font-family:var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px;border-radius:6px}
+.skip{position:absolute;left:12px;top:-60px;background:var(--surface);color:var(--text);padding:10px 14px;border-radius:8px;font-weight:600;z-index:100;box-shadow:var(--shadow)}
+.skip:focus{top:10px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+
+/* ---------- top bar ---------- */
+.top{position:sticky;top:0;z-index:30;height:58px;background:#fff;color:var(--text);display:flex;align-items:center;gap:14px;padding:0 24px;border-bottom:1px solid var(--border)}
+.mark{width:32px;height:32px;border-radius:9px;background:linear-gradient(135deg,#2F62E8,#1D4ED8);color:#fff;display:grid;place-items:center;font-weight:800;font-size:12.5px;letter-spacing:.3px;box-shadow:0 2px 6px rgba(29,78,216,.35)}
+.top h1{font-size:15px;margin:0;font-weight:700;letter-spacing:-.01em}
+.crumbs{display:flex;list-style:none;margin:0 0 0 6px;padding:0 0 0 14px;border-left:1px solid var(--border);gap:8px;font-size:12.5px;color:var(--muted)}
+.crumbs li+li::before{content:"/";margin-right:8px;color:var(--border-strong)}
+.crumbs [aria-current]{color:var(--text);font-weight:600}
+.top .sp{flex:1}
+.status{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);background:var(--pos-soft);border:1px solid #BFE5D0;border-radius:999px;padding:5px 12px}
+.dot{width:8px;height:8px;border-radius:50%;background:#12B76A;box-shadow:0 0 0 3px rgba(18,183,106,.2)}
+.status b{color:var(--pos);font-weight:650}
+
+/* ---------- layout ---------- */
+.app{display:grid;grid-template-columns:344px minmax(0,1fr);align-items:start;max-width:1560px;margin:0 auto}
+.side{position:sticky;top:58px;height:calc(100vh - 58px - 34px);overflow:auto;background:var(--bg);border-right:1px solid var(--border);padding:16px 16px 28px}
+.main{padding:24px 28px 30px;min-width:0}
+@media(max-width:1040px){
+  .app{grid-template-columns:minmax(0,1fr)}
+  .main{order:-1}
+  .side{position:static;height:auto;border-right:0;border-bottom:1px solid var(--border)}
+  .main{padding:16px 14px}.top .sub{display:none}.top{padding:0 14px}
+}
+
+/* ---------- form ---------- */
+fieldset{border:1px solid var(--border);background:var(--surface);border-radius:12px;box-shadow:var(--shadow);margin:0 0 12px;padding:14px 14px 4px;min-width:0}
+legend{float:left;width:100%;padding:0;margin:0 0 12px;font-size:13px;font-weight:700;color:var(--text);display:flex;align-items:center;gap:9px}
+legend+*{clear:both}
+legend svg{width:18px;height:18px;color:var(--accent);flex:none}
+fieldset .g2,fieldset .g3{margin-bottom:12px}
+label,.lbl{display:block;font-size:12px;color:var(--muted);margin-bottom:5px;font-weight:550}
+input,select{width:100%;min-height:40px;padding:8px 10px;border:1px solid var(--border-strong);border-radius:8px;font:inherit;color:var(--text);background:var(--surface);transition:border-color .15s,box-shadow .15s}
+input[type=number]{font-family:var(--mono);font-variant-numeric:tabular-nums}
+input:hover,select:hover{border-color:var(--muted)}
+input:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+.g2>div,.g3>div{min-width:0}
+.chk{display:flex;align-items:center;gap:9px;font-size:13px;color:var(--text);margin:2px 0 10px;font-weight:500;cursor:pointer}
+.chk input{width:18px;height:18px;min-height:0;accent-color:var(--accent)}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);background:var(--surface2);border:1px solid var(--border);border-radius:9px;padding:3px;margin-bottom:10px}
+.seg button{border:0;background:none;min-height:36px;border-radius:7px;font:inherit;font-weight:600;color:var(--muted);cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink);box-shadow:var(--shadow)}
+.big input{font-size:22px;font-weight:600;min-height:52px;padding:10px 12px}
+.am{display:grid;grid-template-columns:1fr 72px 40px;gap:6px;margin-bottom:6px}
+.am button,.ghost{border:1px dashed var(--border-strong);background:none;border-radius:8px;color:var(--muted);cursor:pointer;font:inherit;min-height:40px}
+.ghost{width:100%}
+.ghost:hover,.am button:hover{border-color:var(--accent);color:var(--accent)}
+
+/* ---------- instrument header ---------- */
+.panel{overflow:hidden}
+.err{display:none;background:var(--neg-soft);color:var(--neg);border:1px solid var(--neg);border-radius:var(--r);padding:10px 14px;margin-bottom:16px;font-weight:600}
+.inst{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;flex-wrap:wrap;margin-bottom:16px}
+.inst h2{margin:0 0 8px;font-size:21px;font-weight:650;letter-spacing:-.01em}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{font-size:11.5px;font-weight:600;color:var(--muted);background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:3px 8px}
+.px{text-align:right}
+.px .lbl{margin:0;text-transform:uppercase;letter-spacing:.08em;font-size:11px;font-weight:700}
+.px .big-n{font-size:46px;font-weight:600;line-height:1.05;display:block}
+.px-row{display:flex;gap:10px;align-items:center;justify-content:flex-end;margin-top:4px;flex-wrap:wrap}
+.badge{font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px}
+.badge.pos{background:var(--pos-soft);color:var(--pos)}.badge.neg{background:var(--neg-soft);color:var(--neg)}
+.raw{font-size:11.5px;color:var(--muted)}
+
+.stats{display:grid;grid-template-columns:repeat(6,1fr);background:var(--surface);border:1px solid var(--border);border-radius:var(--r);box-shadow:var(--shadow);margin-bottom:18px;overflow:hidden}
+.stat{padding:14px 16px;border-right:1px solid var(--border);min-width:0}
+.stat:last-child{border-right:0}
+.stat span{display:block;font-size:11px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em}
+.stat b{display:block;font-size:21px;font-weight:600;margin-top:5px}
+.stat em{font-style:normal;font-size:11.5px;color:var(--muted);display:block;margin-top:2px}
+@media(max-width:1180px){.stats{grid-template-columns:repeat(3,1fr)}.stat:nth-child(3){border-right:0}.stat:nth-child(-n+3){border-bottom:1px solid var(--border)}}
+@media(max-width:560px){.stats{grid-template-columns:repeat(2,1fr)}.stat{border-bottom:1px solid var(--border)!important}.stat:nth-child(2n){border-right:0}.px{text-align:left}.px-row{justify-content:flex-start}.px .big-n{font-size:38px}}
+.loading .stats,.loading .px{opacity:.55}
+
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);box-shadow:var(--shadow)}
+.tabbar{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid var(--border);padding:0 8px 0 12px;flex-wrap:wrap}
+.tabs{display:flex;overflow-x:auto}
+.tabs button{position:relative;border:0;background:none;min-height:46px;padding:0 14px;font:inherit;font-weight:600;color:var(--muted);cursor:pointer;white-space:nowrap}
+.tabs button:hover{color:var(--text)}
+.tabs button[aria-selected=true]{color:var(--text)}
+.tabs button[aria-selected=true]::after{content:"";position:absolute;inset:auto 10px 0;border-block-end:2px solid var(--accent)}
+.tools{display:flex;gap:6px}
+.tools button{min-height:34px;border:1px solid var(--border-strong);background:var(--surface);border-radius:8px;padding:0 12px;font:inherit;font-size:12.5px;font-weight:600;color:var(--text);cursor:pointer}
+.tools button:hover{border-color:var(--accent);color:var(--accent)}
+.pane{padding:20px 22px}
+.ovgrid{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(270px,1fr);gap:18px;align-items:stretch}
+@media(max-width:1180px){.ovgrid{grid-template-columns:minmax(0,1fr)}}
+.sc{border:1px solid var(--border);border-radius:12px;padding:16px 18px;background:var(--surface)}
+.sc h3{margin:0 0 3px;font-size:14px;font-weight:700}
+.sc p.sub{margin:0 0 10px;font-size:12px;color:var(--muted)}
+.donutwrap{display:flex;justify-content:center;margin:6px 0 10px}
+.vl{list-style:none;margin:0;padding:0}
+.vl li{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--border);font-size:13px}
+.vl li:first-child{border-top:0}
+.vl i{width:10px;height:10px;border-radius:3px;flex:none}
+.vl .n{margin-left:auto;text-align:right}
+.vl .n small{display:block;color:var(--muted);font-size:11.5px}
+.vl .tot{font-weight:700;border-top:2px solid var(--border-strong)}
+.toast{position:fixed;left:50%;bottom:52px;transform:translate(-50%,20px);background:#0F1729;color:#fff;padding:10px 16px;border-radius:10px;font-weight:600;font-size:13px;opacity:0;pointer-events:none;transition:.2s;z-index:80;box-shadow:0 10px 30px rgba(16,24,40,.3)}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.inst{padding:2px 0 2px}
+.stats{box-shadow:var(--shadow)}
+.stat{position:relative}
+.stat::before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:3px;border-radius:0 3px 3px 0;background:var(--accent);opacity:0}
+.stat:first-child::before{opacity:1}
+.pane h3{margin:0 0 3px;font-size:15px;font-weight:650}
+.pane p.sub{margin:0 0 14px;color:var(--muted);font-size:12.5px}
+svg text{font-family:inherit}
+.legend{display:flex;gap:18px;font-size:12px;color:var(--muted);margin:10px 0 2px;flex-wrap:wrap}
+.legend i{display:inline-block;width:18px;height:3px;border-radius:2px;vertical-align:middle;margin-right:7px}
+details.dt{margin-top:12px;font-size:12.5px}
+details.dt summary{cursor:pointer;color:var(--accent);font-weight:600;min-height:32px;display:flex;align-items:center}
+
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{font-size:10.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);text-align:right;padding:9px 12px;border-bottom:1px solid var(--border);font-weight:700;position:sticky;top:0;background:var(--surface2)}
+th:first-child,td:first-child{text-align:left}
+td{padding:8px 12px;border-bottom:1px solid var(--border);text-align:right}
+tbody tr:nth-child(even) td,table tr:nth-child(even):not(:first-child) td{background:var(--surface2)}
+tr:hover td{background:var(--accent-soft)!important}
+.scroll{max-height:400px;overflow:auto;border:1px solid var(--border);border-radius:8px}
+.pos{color:var(--pos)}.neg{color:var(--neg)}
+.rowbtn{border:0;background:none;font:inherit;color:var(--accent);text-align:left;cursor:pointer;min-height:36px;padding:0;text-decoration:underline;text-underline-offset:3px}
+
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-top:14px}
+.tile{border:1px solid var(--border);border-radius:9px;padding:12px 14px;background:var(--surface2)}
+.tile span{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;font-weight:700}
+.tile b{display:block;font-size:19px;margin-top:4px;font-weight:600}
+.tile em{font-style:normal;color:var(--muted);font-size:11.5px}
+.btn{background:var(--accent);color:var(--accent-ink);border:0;border-radius:8px;min-height:40px;padding:0 16px;font:inherit;font-weight:650;cursor:pointer}
+.btn.alt{background:var(--surface);color:var(--text);border:1px solid var(--border-strong)}
+.btn:disabled{opacity:.6;cursor:wait}
+.oracle{display:flex;gap:18px;align-items:center;background:var(--pos-soft);border:1px solid var(--pos);border-radius:9px;padding:11px 16px;margin-bottom:16px;flex-wrap:wrap;font-size:12.5px}
+.oracle b{font-size:13px}
+.oracle.bad{background:var(--neg-soft);border-color:var(--neg)}
+.tip{position:fixed;pointer-events:none;background:var(--nav);color:var(--nav-text);font-size:12px;padding:8px 11px;border-radius:8px;display:none;z-index:60;box-shadow:0 8px 24px rgba(0,0,0,.3);line-height:1.5}
+
+.statusbar{position:fixed;left:0;right:0;bottom:0;height:34px;background:var(--surface);border-top:1px solid var(--border);display:flex;align-items:center;gap:18px;padding:0 20px;font-size:11.5px;color:var(--muted);z-index:25;overflow:hidden;white-space:nowrap}
+.statusbar b{color:var(--text);font-weight:600}
+@media(max-width:700px){.statusbar .hide-s{display:none}}
+@media(max-width:700px){.crumbs{display:none}.top{padding:0 14px;gap:10px}.top h1{font-size:14px;white-space:nowrap}.status{padding:4px 10px}.inst h2{font-size:18px}.tabbar{padding:0 8px}.pane{padding:14px}.sc{padding:14px}}
+@media print{.top,.side,.tools,.tabs,.statusbar,.skip{display:none!important}.app{display:block}.pane[hidden]{display:block!important}body{background:#fff}}
+
+/* ===== v5 polish ===== */
+.top::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:linear-gradient(90deg,#1D4ED8,#6D8BFF 55%,#12B76A)}
+.hero{background:linear-gradient(135deg,#FFFFFF 0%,#F2F6FF 100%);border:1px solid #D9E3FA;border-radius:18px;box-shadow:0 1px 2px rgba(16,24,40,.04),0 14px 36px rgba(29,78,216,.08);overflow:hidden;margin-bottom:20px;position:relative}
+.hero::after{content:"";position:absolute;right:-80px;top:-100px;width:320px;height:320px;border-radius:50%;background:radial-gradient(closest-side,rgba(109,139,255,.18),transparent);pointer-events:none}
+.hero-top{display:flex;justify-content:space-between;align-items:flex-end;gap:28px;padding:24px 28px 20px;flex-wrap:wrap;position:relative;z-index:1}
+.hero-l{min-width:260px;flex:1}
+.eyebrow{display:block;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--accent);margin-bottom:6px}
+.hero h2{margin:0 0 10px;font-size:25px;font-weight:700;letter-spacing:-.02em;line-height:1.2}
+.meta{margin:12px 0 0;font-size:12.5px;color:var(--muted)}
+.meta b{color:var(--text);font-weight:650}
+.chip{background:#fff;border-color:#D9E3FA;color:#344054}
+.hero-m .lbl{font-size:11px;text-transform:uppercase;letter-spacing:.08em;font-weight:700;margin-bottom:2px}
+@media(max-width:900px){.hero-m{display:none}}
+.px .big-n{font-size:50px;letter-spacing:-.03em;background:linear-gradient(180deg,#0F1729,#26365F);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero .stats{border:0;border-top:1px solid #E0E8FA;border-radius:0;box-shadow:none;background:rgba(255,255,255,.72);margin:0;position:relative;z-index:1}
+.hero .stat{border-right-color:#E6ECFA}
+.hero .stat b{font-size:22px}
+.stat::before{display:none}
+.flash{animation:flash .9s ease-out}
+@keyframes flash{0%{background:rgba(29,78,216,.16);box-shadow:0 0 0 6px rgba(29,78,216,.16);border-radius:6px}100%{background:transparent;box-shadow:0 0 0 6px transparent}}
+kbd{font-family:var(--mono);font-size:11px;background:var(--surface2);border:1px solid var(--border-strong);border-bottom-width:2px;border-radius:5px;padding:0 5px}
+legend svg{box-sizing:content-box;width:16px;height:16px;padding:6px;background:var(--accent-soft);border-radius:9px}
+fieldset{border-radius:14px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+input,select{border-color:#D5DBE6;border-radius:9px;background:#fff}
+input:hover,select:hover{border-color:#98A2B3}
+.seg{background:#EEF1F6;border-color:#E1E6EF}
+.seg button[aria-pressed=true]{background:#fff;color:var(--accent);box-shadow:0 1px 3px rgba(16,24,40,.15),0 0 0 1px #DCE4F7}
+.big input{background:linear-gradient(180deg,#fff,#F8FAFF)}
+.panel{border-radius:16px;border-color:#DEE3EC;box-shadow:0 1px 2px rgba(16,24,40,.04),0 8px 24px rgba(16,24,40,.04)}
+.tabbar{background:linear-gradient(180deg,#fff,#FAFBFD)}
+.tabs button{font-size:13.5px}
+.tabs button[aria-selected=true]{color:var(--accent)}
+.tabs button[aria-selected=true]::after{border-block-end-width:3px;border-radius:3px 3px 0 0}
+.sc{border-radius:14px;border-color:#E2E7F0;box-shadow:0 1px 2px rgba(16,24,40,.03)}
+.tile{background:#fff;border-radius:12px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+.tile b{font-size:21px}
+th{background:#F5F7FB}
+.scroll{border-radius:12px;border-color:#E2E7F0}
+.statusbar{background:rgba(255,255,255,.94)}
+@media(max-width:700px){.hero-top{padding:18px 16px 14px}.hero h2{font-size:20px}.px .big-n{font-size:40px}}
+</style>
+</head>
+<body>
+<a class="skip" href="#results">Skip to results</a>
+
+<header class="top">
+  <div class="mark" aria-hidden="true">BP</div>
+  <h1>Bond Pricing Engine</h1>
+  <nav aria-label="Breadcrumb"><ol class="crumbs"><li>Fixed income</li><li aria-current="page">Bond pricer</li></ol></nav>
+  <span class="sp"></span>
+  <span class="status"><span class="dot" aria-hidden="true"></span><span id="pHealth"><b>Engine online</b></span></span>
+</header>
+
+<div class="app">
+<form class="side" id="inputs" aria-label="Bond term sheet and market inputs" onsubmit="return false" autocomplete="off">
+  <fieldset>
+    <legend><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="14" height="14" rx="3"/><path d="M7 8h6M7 12h4"/></svg>Instrument</legend>
+    <label for="preset">Preset</label>
+    <select id="preset"></select>
+    <div class="g2" style="margin-top:12px"><div><label for="issue">Issue date</label><input id="issue" type="date"></div><div><label for="maturity">Maturity</label><input id="maturity" type="date"></div></div>
+    <div class="g2"><div><label for="coupon">Coupon % p.a.</label><input id="coupon" type="number" step="0.01" min="0" inputmode="decimal"></div>
+      <div><label for="freq">Frequency</label><select id="freq"><option value="1">Annual</option><option value="2">Semi-annual</option><option value="4">Quarterly</option><option value="12">Monthly</option></select></div></div>
+  </fieldset>
+
+  <fieldset>
+    <legend><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 6h8M15 6h1M4 14h1M8 14h8"/><circle cx="13.5" cy="6" r="1.7"/><circle cx="6.5" cy="14" r="1.7"/></svg>Conventions</legend>
+    <div class="g2"><div><label for="dc">Day count</label><select id="dc"></select></div><div><label for="bdc">Business-day rule</label><select id="bdc"></select></div></div>
+    <div class="g2"><div><label for="cal">Holiday calendar</label><select id="cal"></select></div><div><label for="conv">Yield convention</label><select id="conv"></select></div></div>
+    <label class="chk"><input type="checkbox" id="eom"> End-of-month rule</label>
+    <span class="lbl" id="amLbl">Amortisation (% of face repaid on a coupon date)</span>
+    <div id="amList" role="group" aria-labelledby="amLbl"></div>
+    <button type="button" class="ghost" id="addAm">+ Add repayment</button>
+  </fieldset>
+
+  <fieldset>
+    <legend><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 15l4-5 3 3 6-8"/><path d="M13 5h3v3"/></svg>Market</legend>
+    <div class="g2"><div><label for="settle">Settlement date</label><input id="settle" type="date"></div><div></div></div>
+    <div class="seg" id="mode" role="group" aria-label="What are you entering?">
+      <button type="button" data-m="yield" aria-pressed="true">Yield %</button>
+      <button type="button" data-m="clean" aria-pressed="false">Clean</button>
+      <button type="button" data-m="dirty" aria-pressed="false">Dirty</button>
+    </div>
+    <label class="sr-only" for="value" id="valueLbl">Yield percent</label>
+    <div class="big"><input id="value" type="number" step="any" inputmode="decimal"></div>
+  </fieldset>
+
+  <fieldset>
+    <legend><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M3 16c3-8 6-9 14-9"/><path d="M3 3v13h14"/></svg>Zero curve · Nelson–Siegel (%)</legend>
+    <label class="chk"><input type="checkbox" id="useCurve" checked> Compute z-spread vs curve</label>
+    <div class="g3"><div><label for="b0">β₀</label><input id="b0" type="number" step="0.01" value="7.2"></div>
+      <div><label for="b1">β₁</label><input id="b1" type="number" step="0.01" value="-1.2"></div>
+      <div><label for="b2">β₂</label><input id="b2" type="number" step="0.01" value="-0.8"></div></div>
+    <div class="g2"><div><label for="tau">τ (years)</label><input id="tau" type="number" step="0.1" value="2.5"></div><div></div></div>
+  </fieldset>
+</form>
+
+<main class="main" id="results" tabindex="-1" aria-label="Pricing results">
+  <h2 class="sr-only">Pricing results</h2>
+  <p class="sr-only" id="live" role="status" aria-live="polite"></p>
+  <div class="err" id="err" role="alert"></div>
+
+  <div id="head" class="hero">
+    <div class="hero-top">
+      <div class="hero-l">
+        <span class="eyebrow">Fixed-income instrument</span>
+        <h2 id="instTitle">—</h2>
+        <div class="chips" id="chips"></div>
+        <p class="meta" id="meta"></p>
+      </div>
+      <div class="hero-m" aria-hidden="true"><span class="lbl">Price sensitivity</span><div id="spark"></div></div>
+      <div class="px">
+        <span class="lbl">Clean price</span>
+        <b class="num big-n" id="kClean">—</b>
+        <div class="px-row"><span class="badge pos" id="kBadge">—</span><span class="raw num" id="kCleanSub"></span></div>
+      </div>
+    </div>
+    <div class="stats">
+      <div class="stat"><span>Dirty price</span><b class="num" id="kDirty">—</b><em>clean + accrued</em></div>
+      <div class="stat"><span>Accrued</span><b class="num" id="kAcc">—</b><em id="kAccSub"></em></div>
+      <div class="stat"><span>Yield</span><b class="num" id="kYield">—</b><em id="kYieldSub"></em></div>
+      <div class="stat"><span>Mod. duration</span><b class="num" id="kMod">—</b><em id="kMac"></em></div>
+      <div class="stat"><span>DV01</span><b class="num" id="kDv01">—</b><em id="kCvx"></em></div>
+      <div class="stat"><span>Z-spread</span><b class="num" id="kZ">—</b><em id="kZsub">vs zero curve</em></div>
+    </div>
+  </div>
+
+  <div class="panel">
+   <div class="tabbar">
+    <div class="tabs" id="tabs" role="tablist" aria-label="Result views">
+     <button type="button" role="tab" id="tab-py" data-t="py" aria-selected="true">Overview</button>
+     <button type="button" role="tab" id="tab-cf" data-t="cf" aria-selected="false" tabindex="-1">Cash flows</button>
+     <button type="button" role="tab" id="tab-cv" data-t="cv" aria-selected="false" tabindex="-1">Curve &amp; spread</button>
+     <button type="button" role="tab" id="tab-st" data-t="st" aria-selected="false" tabindex="-1">Stress</button>
+     <button type="button" role="tab" id="tab-en" data-t="en" aria-selected="false" tabindex="-1">Engine &amp; benchmark</button>
+    </div>
+    <div class="tools"><button type="button" id="copyJson">Copy JSON</button><button type="button" id="dlCsv">Export CSV</button></div>
+   </div>
+
+   <div class="pane" id="t-py" role="tabpanel" aria-labelledby="tab-py" tabindex="0">
+     <div class="ovgrid">
+      <section class="sc">
+        <h3>Price–yield profile</h3>
+        <p class="sub">Exact repricing vs duration + convexity approximation · yield elasticity ε = (dP/P)/(dy/y) = <b class="num" id="elast">—</b></p>
+        <div id="chartPY" role="img" aria-label="Price versus yield chart"></div>
+        <div class="legend"><span><i style="background:var(--accent)"></i>Full repricing (clean)</span><span><i style="background:var(--amber)"></i>Duration + convexity approx</span><span><i style="background:var(--muted)"></i>Current yield</span></div>
+        <details class="dt"><summary>View chart data as a table</summary><div class="scroll" tabindex="0" role="region" aria-label="Price-yield data"><table id="pyTable"></table></div></details>
+      </section>
+      <section class="sc">
+        <h3>Where the value comes from</h3>
+        <p class="sub">Present value of remaining cash flows at the quoted yield</p>
+        <div class="donutwrap" id="donut" role="img" aria-label="Value composition"></div>
+        <ul class="vl" id="valList"></ul>
+      </section>
+     </div>
+   </div>
+
+   <div class="pane" id="t-cf" role="tabpanel" aria-labelledby="tab-cf" hidden>
+     <h3>Cash-flow schedule</h3>
+     <p class="sub">Coupon dates are unadjusted accrual boundaries; payment dates follow the business-day rule. <i>t</i> is in coupon periods (street) or years (ACT/365).</p>
+     <div id="chartCF" role="img" aria-label="Cash flow bar chart"></div>
+     <div class="scroll" tabindex="0" role="region" aria-label="Cash flow table" style="margin-top:14px"><table id="cfTable"></table></div>
+   </div>
+
+   <div class="pane" id="t-cv" role="tabpanel" aria-labelledby="tab-cv" hidden>
+     <h3>Zero curve &amp; z-spread</h3>
+     <p class="sub">Flows discounted at DF(t)·e<sup>−z·t</sup>; z solves model price = quoted clean price.</p>
+     <div class="tiles" id="cvTiles"></div>
+     <div id="chartCV" style="margin-top:14px" role="img" aria-label="Zero curve chart"></div>
+   </div>
+
+   <div class="pane" id="t-st" role="tabpanel" aria-labelledby="tab-st" hidden>
+     <h3>Parallel-shift stress</h3>
+     <p class="sub">The approximation error is why full repricing is the default path; shown here for risk-system parity.</p>
+     <div class="scroll" tabindex="0" role="region" aria-label="Stress table"><table id="stTable"></table></div>
+   </div>
+
+   <div class="pane" id="t-en" role="tabpanel" aria-labelledby="tab-en" hidden>
+     <div class="oracle" id="oracleBox"></div>
+     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+       <button type="button" class="btn" id="runBench">Run live benchmark (3,000 bonds)</button>
+       <button type="button" class="btn alt" id="runEval">Price full sample set</button>
+       <span style="color:var(--muted);font-size:12px">Seeded synthetic universe · measured on the machine serving this page</span>
+     </div>
+     <div class="tiles" id="benchTiles" aria-live="polite"></div>
+     <div class="scroll" tabindex="0" role="region" aria-label="Sample set results" style="margin-top:16px;display:none" id="evalWrap"><table id="evalTable"></table></div>
+   </div>
+  </div>
+</main>
+</div>
+
+<div class="statusbar" role="contentinfo">
+  <span><b id="pOracle">parity —</b> vs 60-digit Decimal oracle</span>
+  <span class="hide-s">float64 fast path</span>
+  <span class="hide-s">Press <kbd>/</kbd> to edit the value</span>
+  <span id="latency">calc —</span>
+  <span class="hide-s">Prices per 100 original face · synthetic sample data</span>
+</div>
+<div class="tip" id="tip"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const f=(x,d=4)=>(x==null||isNaN(x))?'—':Number(x).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+let uid=0;
+function setv(id,txt){const el=$(id);if(el.textContent!==txt){const had=el.dataset.init;el.textContent=txt;el.dataset.init=1;if(had){el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')}}}
+let SAMPLE=null,mode='yield',timer=null,last=null,seq=0,curName='',custom=false;
+
+
+/* ---------- form ---------- */
+function fill(sel,arr){sel.innerHTML=arr.map(x=>`<option>${x}</option>`).join('')}
+function addAm(d='',p=''){
+  const r=document.createElement('div');r.className='am';
+  r.innerHTML=`<input type="date" aria-label="Repayment date" value="${d}"><input type="number" step="any" aria-label="Percent of face" placeholder="%" value="${p}"><button type="button" aria-label="Remove repayment">×</button>`;
+  r.querySelector('button').onclick=()=>{r.remove();schedule()};
+  r.querySelectorAll('input').forEach(i=>i.oninput=schedule);$('amList').appendChild(r);
+}
+function load(item){
+  curName=item.name;custom=false;
+  $('issue').value=item.issue_date;$('maturity').value=item.maturity_date;$('coupon').value=item.coupon;
+  $('freq').value=item.frequency;$('dc').value=item.day_count||'30/360';$('bdc').value=item.bdc||'UNADJUSTED';
+  $('cal').value=item.calendar||'NONE';$('eom').checked=!!item.eom;$('conv').value=item.yield_convention||'STREET';
+  $('settle').value=item.settle||SAMPLE.settle;$('amList').innerHTML='';
+  (item.amortization||[]).forEach(a=>addAm(a.date,a.pct));
+  if('yield' in item){setMode('yield');$('value').value=(item.yield*100).toFixed(4)}
+  else{setMode('clean');$('value').value=item.clean_price}
+  run();
+}
+const MODE_LBL={yield:'Yield percent',clean:'Clean price per 100',dirty:'Dirty price per 100'};
+function setMode(m){mode=m;document.querySelectorAll('#mode button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m));$('valueLbl').textContent=MODE_LBL[m]}
+document.querySelectorAll('#mode button').forEach(b=>b.onclick=()=>{
+  if(last){const q=last.quote;const v={yield:q.yield*100,clean:q.clean,dirty:q.dirty}[b.dataset.m];$('value').value=(+v).toFixed(6)}
+  setMode(b.dataset.m);run()});
+function body(){
+  const am=[...document.querySelectorAll('#amList .am')].map(r=>{const i=r.querySelectorAll('input');return{date:i[0].value,pct:i[1].value}}).filter(a=>a.date&&a.pct);
+  const b={name:'ui',issue_date:$('issue').value,maturity_date:$('maturity').value,coupon:$('coupon').value||0,frequency:+$('freq').value,
+    day_count:$('dc').value,bdc:$('bdc').value,calendar:$('cal').value,eom:$('eom').checked,amortization:am};
+  const o={bond:b,settle:$('settle').value,mode,value:$('value').value,convention:$('conv').value};
+  if($('useCurve').checked)o.curve={beta0:$('b0').value/100,beta1:$('b1').value/100,beta2:$('b2').value/100,tau:+$('tau').value};
+  return o;
+}
+function schedule(){custom=true;clearTimeout(timer);timer=setTimeout(run,180)}
+async function run(){
+  const my=++seq;$('head').classList.add('loading');const t0=performance.now();
+  try{
+    const r=await fetch('/api/price',{method:'POST',body:JSON.stringify(body())});const j=await r.json();
+    if(my!==seq)return;
+    if(!r.ok){$('err').style.display='block';$('err').textContent=j.error;return}
+    $('err').style.display='none';last=j;$('latency').innerHTML=`round-trip <b>${(performance.now()-t0).toFixed(0)} ms</b>`;render(j);
+  }catch(e){$('err').style.display='block';$('err').textContent='Cannot reach engine: '+e.message}
+  finally{$('head').classList.remove('loading')}
+}
+
+/* ---------- render ---------- */
+const opt=id=>$(id).selectedOptions[0].textContent;
+function render(j){
+  const q=j.quote,prem=q.clean-100;
+  $('instTitle').textContent=custom?`Custom bond · ${$('coupon').value||0}% ${$('maturity').value.slice(0,4)}`:curName;
+  const chips=[opt('dc'),opt('freq'),opt('bdc').replace('_',' '),$('cal').value==='NONE'?'No calendar':$('cal').value,j.convention==='STREET'?'Street yield':'ACT/365 yield'];
+  if($('eom').checked)chips.push('EOM');if(document.querySelector('#amList .am'))chips.push('Amortising');
+  $('chips').innerHTML=chips.map(c=>`<span class="chip">${c}</span>`).join('');
+  setv('kClean',q.clean_rounded);
+  $('kBadge').className='badge '+(prem>=0?'pos':'neg');$('kBadge').textContent=(prem>=0?'▲ +':'▼ ')+f(prem,4)+(prem>=0?' over par':' under par');
+  $('kCleanSub').textContent='raw '+f(q.clean,8);
+  setv('kDirty',q.dirty_rounded);setv('kAcc',f(q.accrued,4));$('kAccSub').textContent=`${f((1-j.w)*100,1)}% of period elapsed`;
+  setv('kYield',f(q.yield*100,4)+'%');$('kYieldSub').textContent=j.convention==='STREET'?'street, periodic':'ACT/365 effective';
+  setv('kMod',f(q.modified,3));$('kMac').textContent='Macaulay '+f(q.macaulay,3)+' y';
+  setv('kDv01',f(q.dv01,5));$('kCvx').textContent='convexity '+f(q.convexity,2);
+  setv('kZ',j.curve?f(j.curve.z_spread_bp,1)+' bp':'off');
+  const yrs=(new Date(j.schedule.maturity)-new Date(j.schedule.settle))/31557600000;
+  $('meta').innerHTML=`Issued <b>${j.schedule.issue}</b> · Matures <b>${j.schedule.maturity}</b> · Settles <b>${j.schedule.settle}</b> · <b>${f(yrs,2)} yrs</b> remaining · <b>${j.schedule.n_remaining}</b> payments left`;
+  spark(j);
+  $('elast').textContent=f(q.elasticity,4);
+  const ok=j.oracle.abs_err<1e-9;
+  $('pOracle').textContent='parity '+j.oracle.abs_err.toExponential(1);
+  $('oracleBox').className='oracle'+(ok?'':' bad');
+  $('oracleBox').innerHTML=`<b class="${ok?'pos':'neg'}">${ok?'✓ Oracle parity':'✗ Oracle mismatch'}</b>
+    <span>float64 dirty <span class="num">${q.dirty.toFixed(12)}</span></span>
+    <span>${j.oracle.digits}-digit Decimal <span class="num">${j.oracle.dirty}</span></span>
+    <span>|Δ| <b class="num">${j.oracle.abs_err.toExponential(2)}</b></span>`;
+  $('live').textContent=`Clean price ${q.clean_rounded}, dirty ${q.dirty_rounded}, yield ${f(q.yield*100,4)} percent, modified duration ${f(q.modified,3)}, DV01 ${f(q.dv01,5)}.`;
+  drawPY(j);drawCF(j);drawCV(j);stress(j);tableA11y();
+}
+function spark(j){
+  const pts=j.price_yield,w=170,h=58,xs=pts.map(p=>p.y),ys=pts.map(p=>p.clean);
+  const X=scale(Math.min(...xs),Math.max(...xs),4,w-4),Y=scale(Math.min(...ys),Math.max(...ys),4,h-6,true);
+  const d=pts.map((p,i)=>(i?'L':'M')+X(p.y).toFixed(1)+' '+Y(p.clean).toFixed(1)).join('');
+  const cx=X(j.quote.yield*100),cy=Y(j.quote.clean);
+  $('spark').innerHTML=`<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}"><path d="${d}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round"/><circle cx="${cx}" cy="${cy}" r="9" fill="var(--accent)" opacity=".15"/><circle cx="${cx}" cy="${cy}" r="4.5" fill="#fff" stroke="var(--accent)" stroke-width="2.5"/></svg>`;
+}
+function tableA11y(){
+  document.querySelectorAll('table th').forEach(th=>th.setAttribute('scope','col'));
+  const cap={cfTable:'Cash flows with discount factors and present values',stTable:'Parallel yield shock results',evalTable:'Sample bond pricing results',pyTable:'Clean price at sampled yields'};
+  for(const k in cap){const t=$(k);if(t&&!t.querySelector('caption')){const c=document.createElement('caption');c.className='sr-only';c.textContent=cap[k];t.prepend(c)}}
+}
+
+/* ---------- charts ---------- */
+function scale(a,b,n,m,rev){return v=>{const t=(v-a)/(b-a||1);return rev?m-(m-n)*t:n+(m-n)*t}}
+function ticks(a,b,k=5){const s=(b-a)/k,p=Math.pow(10,Math.floor(Math.log10(s))),e=s/p,n=e<1.5?1:e<3?2:e<7?5:10,st=n*p;
+  const o=[];for(let v=Math.ceil(a/st)*st;v<=b+1e-9;v+=st)o.push(+v.toPrecision(12));return o}
+function lineChart(el,{series,xl,yl,vline,w=700,h=340,fmtx=v=>f(v,1),fmty=v=>f(v,1),dots,annot}){
+  const m={l:58,r:18,t:14,b:40},all=series.flatMap(s=>s.pts);
+  const x0=Math.min(...all.map(p=>p[0])),x1=Math.max(...all.map(p=>p[0]));
+  let y0=Math.min(...all.map(p=>p[1])),y1=Math.max(...all.map(p=>p[1]));const pad=(y1-y0)*.06||1;y0-=pad;y1+=pad;
+  const X=scale(x0,x1,m.l,w-m.r),Y=scale(y0,y1,m.t,h-m.b,true);
+  const gid='gr'+(++uid);
+  let g=`<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity=".22"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>`;
+  ticks(y0,y1).forEach(v=>g+=`<line x1="${m.l}" x2="${w-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)" stroke-dasharray="3 5"/><text x="${m.l-9}" y="${Y(v)+4}" font-size="12" fill="var(--muted)" text-anchor="end">${fmty(v)}</text>`);
+  ticks(x0,x1,7).forEach(v=>g+=`<text x="${X(v)}" y="${h-m.b+18}" font-size="12" fill="var(--muted)" text-anchor="middle">${fmtx(v)}</text>`);
+  g+=`<text x="${(m.l+w-m.r)/2}" y="${h-5}" font-size="12" fill="var(--muted)" text-anchor="middle">${xl}</text>`;
+  g+=`<text transform="translate(14 ${(m.t+h-m.b)/2}) rotate(-90)" font-size="12" fill="var(--muted)" text-anchor="middle">${yl}</text>`;
+  if(vline!=null&&vline>=x0&&vline<=x1)g+=`<line x1="${X(vline)}" x2="${X(vline)}" y1="${m.t}" y2="${h-m.b}" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="4 4"/>`;
+  series.forEach(s=>{
+    const d=s.pts.map((p,i)=>(i?'L':'M')+X(p[0]).toFixed(1)+' '+Y(p[1]).toFixed(1)).join('');
+    if(s.area)g+=`<path d="${d}L${X(x1)} ${h-m.b}L${X(x0)} ${h-m.b}Z" fill="url(#${gid})"/>`;
+    g+=`<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.w||3}" ${s.dash?'stroke-dasharray="6 5"':''} stroke-linejoin="round" stroke-linecap="round"/>`;
+  });
+  (dots||[]).forEach(p=>g+=`<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="13" fill="var(--accent)" opacity=".14"/><circle cx="${X(p[0])}" cy="${Y(p[1])}" r="6.5" fill="#fff" stroke="var(--accent)" stroke-width="3.5"/>`);
+  if(annot){const ax=X(annot.x),ay=Y(annot.y),bw=annot.text.length*7.4+22,right=ax>w*.6,bx=right?ax-bw-18:ax+18,by=ay-40;
+    g+=`<g><rect x="${bx}" y="${by}" width="${bw}" height="28" rx="9" fill="#fff" stroke="var(--border-strong)"/><rect x="${bx}" y="${by}" width="4" height="28" rx="2" fill="var(--accent)"/><text x="${bx+14}" y="${by+18.5}" font-size="12.5" font-weight="700" fill="var(--text)" style="font-family:var(--mono)">${annot.text}</text></g>`;}
+  g+=`<rect class="hit" x="${m.l}" y="${m.t}" width="${w-m.r-m.l}" height="${h-m.t-m.b}" fill="transparent"/><line id="cx" y1="${m.t}" y2="${h-m.b}" stroke="var(--muted)" stroke-width="1" style="display:none"/>`;
+  el.innerHTML=`<svg viewBox="0 0 ${w} ${h}" width="100%" style="display:block" aria-hidden="true" focusable="false">${g}</svg>`;
+  const svg=el.firstChild,hit=svg.querySelector('.hit'),cx=svg.querySelector('#cx'),tip=$('tip');
+  hit.onmousemove=e=>{const r=svg.getBoundingClientRect(),px=(e.clientX-r.left)/r.width*w,xv=x0+(px-m.l)/(w-m.l-m.r)*(x1-x0);
+    cx.style.display='';cx.setAttribute('x1',px);cx.setAttribute('x2',px);
+    tip.style.display='block';tip.style.left=Math.min(e.clientX+14,innerWidth-190)+'px';tip.style.top=e.clientY+14+'px';
+    tip.innerHTML=`<b>${xl.split(' ')[0]} ${fmtx(xv)}</b><br>`+series.map(s=>{let b=s.pts[0];for(const p of s.pts)if(Math.abs(p[0]-xv)<Math.abs(b[0]-xv))b=p;return `<span style="color:${s.tipc||s.color}">●</span> ${s.name}: ${fmty(b[1])}`}).join('<br>')};
+  hit.onmouseleave=()=>{tip.style.display='none';cx.style.display='none'};
+}
+function drawPY(j){
+  const pts=j.price_yield;
+  $('chartPY').setAttribute('aria-label',`Price versus yield. Clean price is ${f(j.quote.clean,4)} at a yield of ${f(j.quote.yield*100,3)} percent; it falls as yield rises, from ${f(pts[0].clean,1)} at ${f(pts[0].y,1)} percent to ${f(pts[pts.length-1].clean,1)} at ${f(pts[pts.length-1].y,1)} percent.`);
+  $('pyTable').innerHTML='<tr><th>Yield %</th><th>Clean (exact)</th><th>Duration+convexity approx</th></tr>'+pts.filter((_,i)=>i%10===0).map(p=>`<tr class="num"><td>${f(p.y,3)}</td><td>${f(p.clean,4)}</td><td>${f(p.approx,4)}</td></tr>`).join('');
+  lineChart($('chartPY'),{xl:'Yield (%)',yl:'Clean price',vline:j.quote.yield*100,fmty:v=>f(v,1),fmtx:v=>f(v,2),
+    series:[{name:'Full repricing',color:'var(--accent)',pts:pts.map(p=>[p.y,p.clean]),area:true},
+            {name:'Dur+Cvx approx',color:'var(--amber)',pts:pts.map(p=>[p.y,p.approx]),dash:true,w:2}],
+    dots:[[j.quote.yield*100,j.quote.clean]],h:400,
+    annot:{x:j.quote.yield*100,y:j.quote.clean,text:`${f(j.quote.yield*100,2)}%  →  ${f(j.quote.clean,2)}`}});
+  drawOverview(j);
+}
+function drawOverview(j){
+  const c=j.cashflows;let pc=0,pp=0;c.forEach(r=>{pc+=r.coupon*r.df;pp+=r.principal*r.df});
+  const tot=pc+pp,sc=pc/tot,sp=pp/tot,R=54,C=2*Math.PI*R;
+  $('donut').setAttribute('aria-label',`Value composition: coupons ${f(sc*100,1)} percent, principal ${f(sp*100,1)} percent of present value`);
+  $('donut').innerHTML=`<svg viewBox="0 0 150 150" width="170" height="170" aria-hidden="true"><g transform="rotate(-90 75 75)"><circle cx="75" cy="75" r="${R}" fill="none" stroke="#1E293B" stroke-width="16" stroke-dasharray="${Math.max(sp*C-3,0).toFixed(2)} ${C.toFixed(2)}" stroke-dashoffset="${(-sc*C).toFixed(2)}"/><circle cx="75" cy="75" r="${R}" fill="none" stroke="var(--accent)" stroke-width="16" stroke-dasharray="${Math.max(sc*C-3,0).toFixed(2)} ${C.toFixed(2)}"/></g><text x="75" y="71" text-anchor="middle" font-size="11" fill="var(--muted)">Total PV</text><text x="75" y="90" text-anchor="middle" font-size="17" font-weight="700" fill="var(--text)" style="font-family:var(--mono)">${f(tot,2)}</text></svg>`;
+  $('valList').innerHTML=`<li><i style="background:var(--accent)"></i>Coupons<span class="n num">${f(pc,4)}<small>${f(sc*100,1)}% of PV</small></span></li><li><i style="background:#1E293B"></i>Principal<span class="n num">${f(pp,4)}<small>${f(sp*100,1)}% of PV</small></span></li><li class="tot">Dirty price<span class="n num">${f(tot,4)}</span></li><li>– Accrued interest<span class="n num">${f(j.quote.accrued,4)}</span></li><li class="tot">Clean price<span class="n num">${f(j.quote.clean,4)}</span></li>`;
+}
+function drawCF(j){
+  $('chartCF').setAttribute('aria-label',`Cash flow chart: ${j.cashflows.length} remaining payments from ${j.cashflows[0].date} to ${j.cashflows[j.cashflows.length-1].date}. Full schedule in the table below.`);
+  const c=j.cashflows,w=820,h=250,m={l:50,r:14,t:26,b:30},n=c.length;
+  const tots=c.map(r=>r.total),med=[...tots].sort((a,b)=>a-b)[Math.floor(n/2)],trunc=Math.max(...tots)>4*med,cap=trunc?med*2.6:Math.max(...tots),mx=cap*1.12;
+  const bw=Math.max(2,Math.min(26,(w-m.l-m.r)/n*.62)),X=i=>m.l+(i+.5)*(w-m.l-m.r)/n,Y=scale(0,mx,h-m.b,m.t);
+  let g='';ticks(0,mx,4).forEach(v=>g+=`<line x1="${m.l}" x2="${w-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)" stroke-dasharray="3 5"/><text x="${m.l-8}" y="${Y(v)+4}" font-size="11" fill="var(--muted)" text-anchor="end">${f(v,0)}</text>`);
+  c.forEach((r,i)=>{const top=Math.min(r.coupon+r.principal,cap),hc=Y(0)-Y(Math.min(r.coupon,cap)),hp=Math.max(Y(0)-Y(top)-hc,0),clipped=r.coupon+r.principal>cap;
+    g+=`<rect x="${X(i)-bw/2}" y="${Y(0)-hc}" width="${bw}" height="${hc}" fill="var(--accent)" rx="3"><title>${r.date} coupon ${f(r.coupon,4)}</title></rect>`;
+    g+=`<rect x="${X(i)-bw/2}" y="${Y(0)-hc-hp}" width="${bw}" height="${hp}" fill="#1E293B" rx="3"><title>${r.date} principal ${f(r.principal,2)}</title></rect>`;
+    g+=`<circle cx="${X(i)}" cy="${Y(Math.min(r.pv,cap*.97))}" r="3.5" fill="var(--amber)" stroke="#fff" stroke-width="1.5"><title>PV ${f(r.pv,4)}</title></circle>`;
+    if(clipped)g+=`<path d="M${X(i)-bw/2-2} ${Y(top)+hp*.18+8} l${bw+4} -6 v5 l-${bw+4} 6z" fill="#fff"/><text x="${X(i)}" y="${Y(top)-7}" font-size="11.5" font-weight="700" fill="var(--text)" text-anchor="middle" style="font-family:var(--mono)">${f(r.total,2)}</text>`;
+    if(n<=14||i%Math.ceil(n/10)===0)g+=`<text x="${X(i)}" y="${h-10}" font-size="10.5" fill="var(--muted)" text-anchor="middle">${r.date.slice(2,7)}</text>`});
+  $('chartCF').innerHTML=`<svg viewBox="0 0 ${w} ${h}" width="100%" aria-hidden="true" focusable="false">${g}</svg><div class="legend"><span><i style="background:var(--accent)"></i>Coupon</span><span><i style="background:var(--text);opacity:.8"></i>Principal</span><span><i style="background:var(--amber);height:8px;width:8px;border-radius:50%"></i>Present value</span>${trunc?'<span>Axis shortened so coupons stay readable — hover bars for exact values</span>':''}</div>`;
+  $('cfTable').innerHTML=`<tr><th>Coupon date</th><th>Pay date</th><th>Coupon</th><th>Principal</th><th>Total</th><th>t</th><th>DF</th><th>PV</th></tr>`+
+   c.map(r=>`<tr class="num"><td>${r.date}</td><td>${r.pay_date}</td><td>${f(r.coupon,6)}</td><td>${f(r.principal,4)}</td><td>${f(r.total,6)}</td><td>${f(r.t,4)}</td><td>${f(r.df,8)}</td><td>${f(r.pv,6)}</td></tr>`).join('')+
+   `<tr class="num" style="font-weight:700"><td colspan="4">Σ PV (dirty price)</td><td></td><td></td><td></td><td>${f(c.reduce((a,r)=>a+r.pv,0),8)}</td></tr>`;
+}
+function drawCV(j){
+  const v=j.curve;
+  $('chartCV').setAttribute('aria-label',v?`Zero curve with z-spread of ${f(v.z_spread_bp,1)} basis points`:'Zero curve disabled');
+  if(!v){$('cvTiles').innerHTML='<div class="tile"><span>Curve</span><b>off</b><em>enable in the sidebar</em></div>';$('chartCV').innerHTML='';return}
+  const rc=v.rich_cheap;
+  $('cvTiles').innerHTML=`<div class="tile"><span>Z-spread</span><b class="num">${f(v.z_spread_bp,1)} bp</b><em>over the zero curve</em></div>
+   <div class="tile"><span>Model clean @ 0 spread</span><b class="num">${f(v.clean_on_curve,4)}</b><em>curve-implied value</em></div>
+   <div class="tile"><span>Quote vs curve</span><b class="num ${rc<0?'neg':'pos'}">${rc>=0?'▲ +':'▼ '}${f(rc,4)}</b><em>${rc<0?'cheap to the curve':'rich to the curve'}</em></div>`;
+  lineChart($('chartCV'),{xl:'Tenor (years)',yl:'Zero rate (%)',h:270,fmty:v=>f(v,2),fmtx:v=>f(v,1),
+    series:[{name:'Zero rate',color:'var(--accent)',pts:v.points.map(p=>[p.t,p.zero]),area:true},
+            {name:'+ z-spread',color:'var(--amber)',dash:true,w:2,pts:v.points.map(p=>[p.t,p.zero+v.z_spread_bp/100])}]});
+}
+function stress(j){
+  $('stTable').innerHTML=`<tr><th>Shock</th><th>Full reprice</th><th>% change</th><th>Dur+Cvx</th><th>Approx error</th></tr>`+
+   j.shocks.map(s=>`<tr class="num"><td>${s.bp>0?'+':''}${s.bp} bp</td><td>${f(s.price,4)}</td><td class="${s.pct<0?'neg':'pos'}">${s.pct>0?'+':''}${f(s.pct,3)}%</td><td>${f(s.approx,4)}</td><td>${f(s.err,5)}</td></tr>`).join('');
+}
+
+/* ---------- engine tab ---------- */
+$('runBench').onclick=async e=>{
+  const b=e.target;b.disabled=true;b.textContent='Running…';
+  try{const j=await (await fetch('/api/benchmark?n=3000')).json();const k=n=>Math.round(n).toLocaleString();
+    $('benchTiles').innerHTML=[
+     ['Warm re-pricing',k(j.warm_quotes_per_sec)+'/s','full quotes incl. risk measures'],
+     ['Cold quotes',k(j.cold_quotes_per_sec)+'/s','schedule + cash flows + quote'],
+     ['Yield solves',k(j.yield_solves_per_sec)+'/s','price → yield, Newton + bisection'],
+     ['Latency p50 / p99',f(j.latency_us.p50,0)+' / '+f(j.latency_us.p99,0)+' µs','cold, per quote'],
+     ['Speed-up vs Decimal',f(j.speedup_vs_decimal,0)+'×','float path vs 60-digit oracle'],
+     ['Max |Δ| vs oracle',j.parity_max_abs_err_vs_60digit_oracle.toExponential(1),`${j.parity_samples} random bonds`],
+     ['Round-trip price err',j.roundtrip_max_price_err.toExponential(1),'price → yield → price'],
+     ['4-dp rounding clashes',j.rounding_disagreements_at_4dp,'float vs oracle']
+    ].map(t=>`<div class="tile"><span>${t[0]}</span><b class="num">${t[1]}</b><em>${t[2]}</em></div>`).join('')}
+  finally{b.disabled=false;b.textContent='Run live benchmark (3,000 bonds)'}
+};
+$('runEval').onclick=async()=>{
+  const j=await (await fetch('/api/evaluate')).json();$('evalWrap').style.display='block';
+  $('evalTable').innerHTML=`<tr><th>Bond (click to load)</th><th>Yield %</th><th>Clean</th><th>Accrued</th><th>Mod dur</th><th>Z-sprd bp</th><th>|Δ| oracle</th></tr>`+
+   j.rows.map((r,i)=>`<tr class="num"><td style="font-family:inherit"><button type="button" class="rowbtn" data-i="${i}">${r.name}</button></td><td>${f(r.yield*100,4)}</td><td>${r.clean_rounded}</td><td>${f(r.accrued,4)}</td><td>${f(r.modified,3)}</td><td>${f(r.z_spread_bp,1)}</td><td>${r.oracle_abs_err.toExponential(1)}</td></tr>`).join('');
+  document.querySelectorAll('#evalTable .rowbtn').forEach(b=>b.onclick=()=>{$('preset').value=b.dataset.i;load(SAMPLE.bonds[b.dataset.i]);$('results').focus({preventScroll:true});window.scrollTo({top:0,behavior:'smooth'})});tableA11y();
+};
+
+/* ---------- tabs, export, boot ---------- */
+const TABS=[...document.querySelectorAll('#tabs [role=tab]')];
+function selectTab(b,focus){
+  TABS.forEach(x=>{const on=x===b;x.setAttribute('aria-selected',on);x.tabIndex=on?0:-1;
+    const p=$('t-'+x.dataset.t);p.hidden=!on;p.tabIndex=on?0:-1});
+  if(focus)b.focus();
+}
+TABS.forEach((b,i)=>{
+  b.onclick=()=>selectTab(b,false);
+  b.onkeydown=e=>{const k={ArrowRight:i+1,ArrowLeft:i-1,Home:0,End:TABS.length-1}[e.key];
+    if(k==null)return;e.preventDefault();selectTab(TABS[(k+TABS.length)%TABS.length],true)};
+});
+let tt;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2000)}
+$('copyJson').onclick=async()=>{if(!last)return;
+  try{await navigator.clipboard.writeText(JSON.stringify(last.quote,null,2));toast('Quote copied as JSON')}catch{toast('Clipboard blocked by the browser')}};
+$('dlCsv').onclick=()=>{if(!last)return;
+  const rows=[['coupon_date','pay_date','coupon','principal','total','t','df','pv'],...last.cashflows.map(r=>[r.date,r.pay_date,r.coupon,r.principal,r.total,r.t,r.df,r.pv])];
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([rows.map(r=>r.join(',')).join('\n')],{type:'text/csv'}));
+  a.download='cashflows.csv';a.click();URL.revokeObjectURL(a.href);toast('Cash flows exported')};
+$('addAm').onclick=()=>addAm();
+document.addEventListener('keydown',e=>{if(e.key==='/'&&!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)){e.preventDefault();$('value').focus();$('value').select()}});
+['issue','maturity','coupon','freq','dc','bdc','cal','conv','eom','settle','value','useCurve','b0','b1','b2','tau'].forEach(id=>$(id).addEventListener('input',schedule));
+(async()=>{
+  SAMPLE=await (await fetch('/api/sample')).json();const o=SAMPLE.options;
+  fill($('dc'),o.day_counts);fill($('bdc'),o.bdc);fill($('cal'),o.calendars);fill($('conv'),o.conventions);
+  $('preset').innerHTML=SAMPLE.bonds.map((b,i)=>`<option value="${i}">${b.name}</option>`).join('');
+  $('preset').onchange=()=>load(SAMPLE.bonds[$('preset').value]);
+  load(SAMPLE.bonds[0]);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+{
+  "_note": "Synthetic evaluation set - illustrative term sheets, not real securities or live quotes.",
+  "settle": "2026-12-08",
+  "yield_convention_default": "STREET",
+  "bonds": [
+    {"name": "Sovereign-style 7.10% 2036 (semi, 30/360)", "issue_date": "2021-04-08", "maturity_date": "2036-04-08", "coupon": 7.10, "frequency": 2, "day_count": "30/360", "bdc": "FOLLOWING", "calendar": "IN-FIXED", "yield": 0.0685},
+    {"name": "AAA PSU 7.85% 2031 (annual, ACT/365F)", "issue_date": "2021-09-15", "maturity_date": "2031-09-15", "coupon": 7.85, "frequency": 1, "day_count": "ACT/365F", "bdc": "FOLLOWING", "calendar": "IN-FIXED", "yield": 0.0742, "yield_convention": "ACT365_ANNUAL"},
+    {"name": "NBFC NCD 9.40% 2029 (quarterly, 30E/360)", "issue_date": "2024-06-30", "maturity_date": "2029-06-30", "coupon": 9.40, "frequency": 4, "day_count": "30E/360", "bdc": "MODIFIED_FOLLOWING", "calendar": "WEEKENDS", "eom": true, "clean_price": 101.35},
+    {"name": "Zero-coupon note 2029", "issue_date": "2026-03-10", "maturity_date": "2029-03-10", "coupon": 0, "frequency": 1, "day_count": "ACT/365F", "yield": 0.0810, "yield_convention": "ACT365_ANNUAL"},
+    {"name": "Amortising 8.25% 2031 (semi, 20/30/50)", "issue_date": "2026-01-15", "maturity_date": "2031-01-15", "coupon": 8.25, "frequency": 2, "day_count": "30/360", "amortization": [{"date": "2029-01-15", "pct": 20}, {"date": "2030-01-15", "pct": 30}], "yield": 0.0845},
+    {"name": "Short first coupon (issued mid-period)", "issue_date": "2026-10-20", "maturity_date": "2031-06-30", "coupon": 8.00, "frequency": 2, "day_count": "ACT/ACT ICMA", "yield": 0.0790},
+    {"name": "Final coupon period (simple-interest tail)", "issue_date": "2021-02-20", "maturity_date": "2027-02-20", "coupon": 6.50, "frequency": 2, "day_count": "30/360", "yield": 0.0710},
+    {"name": "UST-style 4.25% 2036 (semi, ACT/ACT ICMA)", "issue_date": "2026-02-15", "maturity_date": "2036-02-15", "coupon": 4.25, "frequency": 2, "day_count": "ACT/ACT ICMA", "yield": 0.0433},
+    {"name": "Monthly-pay 10.50% 2028, EOM", "issue_date": "2025-05-31", "maturity_date": "2028-05-31", "coupon": 10.50, "frequency": 12, "day_count": "30/360", "eom": true, "yield": 0.1085},
+    {"name": "Deep-discount low coupon 0.50% 2041", "issue_date": "2021-12-01", "maturity_date": "2041-12-01", "coupon": 0.50, "frequency": 2, "day_count": "ACT/ACT ISDA", "clean_price": 61.25},
+    {"name": "Negative-yield 0.25% 2033 (annual)", "issue_date": "2023-01-20", "maturity_date": "2033-01-20", "coupon": 0.25, "frequency": 1, "day_count": "ACT/ACT ISDA", "yield": -0.0035},
+    {"name": "Reference: Excel PRICE() documentation case", "issue_date": "2007-11-15", "maturity_date": "2017-11-15", "coupon": 5.75, "frequency": 2, "day_count": "30/360", "settle": "2008-02-15", "yield": 0.065, "expected_clean": "94.63436162"}
+  ],
+  "curve": {"type": "nelson_siegel", "beta0": 0.072, "beta1": -0.012, "beta2": -0.008, "tau": 2.5}
+}
